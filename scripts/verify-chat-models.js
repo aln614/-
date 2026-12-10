@@ -11,6 +11,11 @@ if (!catalogBlock) {
 }
 const ids = [...catalogBlock[1].matchAll(/\{\s*id:\s*'([^']+)'/g)].map(match => match[1]);
 const required = [
+  'MiniMax-M4',
+  'gpt-6.2-sol',
+  'gpt-6.2-astra',
+  'claude-fable-5.2',
+  'claude-haiku-4-5',
   'gpt-6.1-terra',
   'deepseek-v4.1-flash',
   'gemini-4-argon',
@@ -45,4 +50,4 @@ if (missing.length || duplicates.length) {
   process.exit(1);
 }
 
-console.log(`[verify-chat-models] OK: ${ids.length} built-in chat models; November 9 additions are present.`);
+console.log(`[verify-chat-models] OK: ${ids.length} built-in chat models, including the latest marketplace additions.`);

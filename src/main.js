@@ -2940,7 +2940,25 @@ function registerApimartVideoRules(items = []) {
     };
   }
 }
+const HAPPY_WAN_VIDEO_RULE = {
+  resolutions:['480P','720P','1080P'], defaultResolution:'1080P',
+  aspectRatios:['adaptive','21:9','16:9','4:3','1:1','3:4','9:16'], defaultAspectRatio:'adaptive',
+  supportsAutoDuration:true, supportsImageWithRoles:true, supportsLastFrame:true, maxImageCount:50,
+  supportsVideoUrls:true, videoParam:'video_urls', maxVideoCount:10, durationWithVideo:true,
+  referenceVideoDurationRange:[2,45], referenceVideoTotalDurationMax:45,
+  omniTaskTypeParam:'omni_reference_task_type', omniTaskTypeByMode:true, generationTypeParam:'generation_type',
+  supportsVideoExtension:true, extensionDisallowsAudio:true, disallowFrameAudioMix:true,
+  forceAdaptiveForVideoEdit:true, forceAutoDurationForVideoEdit:true,
+  audioParam:'audio', defaultAudio:true, audioReferenceParam:'audio_urls', maxAudioCount:10,
+  audioMinDuration:2, audioMaxDuration:45, audioTotalDuration:45, audioReferenceMaxBytes:15*1024*1024,
+  watermarkParam:'watermark', returnLastFrameParam:'return_last_frame', supportsSeed:false,
+  promptOptionalWithMedia:true, promptMaxLength:20000,
+  allowedModes:['text_to_video','first_frame','first_last_frame','multi_reference','video_edit']
+};
 registerApimartVideoRules([
+  { ...HAPPY_WAN_VIDEO_RULE, model:'happywan', label:'HappyWan', durationRange:[2,45] },
+  { ...HAPPY_WAN_VIDEO_RULE, model:'happywan-prime', label:'HappyWan Prime', durationRange:[2,45] },
+  { model:'MiniMax-H3-Lite', label:'MiniMax H3 Lite', resolutions:['480P','768P'], defaultResolution:'768P', aspectRatios:['21:9','16:9','4:3','1:1','3:4','9:16'], durationRange:[4,15], supportsImageWithRoles:true, supportsLastFrame:true, imageParam:'first_frame_image', maxImageCount:9, supportsVideoUrls:true, videoParam:'video_urls', referenceOnlyVideo:true, maxVideoCount:3, referenceVideoDurationRange:[2,15], referenceVideoTotalDurationMax:15, durationWithVideo:true, omitAspectWithImageModes:['first_frame','first_last_frame'], disallowFrameReferenceMix:true, audioReferenceParam:'audio_urls', maxAudioCount:3, audioRequiresReference:true, audioMinDuration:2, audioMaxDuration:15, audioTotalDuration:15, audioReferenceMaxBytes:15*1024*1024, watermarkParam:'watermark', promptMaxLength:7000, supportsSeed:false, allowedModes:['text_to_video','first_frame','first_last_frame','multi_reference'] },
   { model:'magi-2', label:'MAGI-2', resolutions:['1080p'], defaultResolution:'1080p', aspectRatios:['16:9','9:16','1:1','4:3','3:4','21:9'], defaultAspectRatio:'16:9', durationRange:[4,30], defaultDuration:5, supportsImageUrls:true, supportsImageWithRoles:true, supportsLastFrame:true, maxImageCount:10, supportsVideoUrls:true, videoParam:'video_urls', maxVideoCount:5, referenceVideoDurationRange:[2,30], referenceVideoTotalDurationMax:30, durationWithVideo:true, referenceOnlyVideo:true, omniTaskTypeParam:'omni_reference_task_type', omniTaskTypeByMode:true, omitAspectWithImageModes:['first_frame','first_last_frame'], audioParam:'generate_audio', defaultAudio:true, audioReferenceParam:'audio_urls', maxAudioCount:5, audioMinDuration:2, audioMaxDuration:30, audioTotalDuration:30, promptMaxLength:15000, allowedModes:['text_to_video','first_frame','first_last_frame','multi_reference'] },
   { model:'gemini-omni-flash-preview', label:'Gemini Omni Flash Preview', resolutions:['720p'], defaultResolution:'720p', aspectRatios:['16:9','9:16'], defaultAspectRatio:'16:9', supportsImageUrls:true, supportsVideoUrls:true, videoParam:'video_urls', maxImageCount:16, maxVideoCount:1, referenceVideoDurationRange:[1,24], supportsDuration:false, supportsSeed:false, durationWithVideo:false, promptOptionalWithMedia:true, omitAspectWithVideo:true },
   { model:'gemini-omni-1.1-flash', label:'Gemini Omni 1.1 Flash', resolutions:['360p','720p','1080p','4k'], defaultResolution:'720p', aspectRatios:['16:9','9:16'], defaultAspectRatio:'16:9', supportsImageUrls:true, supportsVideoUrls:true, supportsImageWithRoles:true, supportsLastFrame:true, videoParam:'video_urls', maxImageCount:10, maxVideoCount:1, referenceVideoDurationRange:[1,10], supportsDuration:false, supportsSeed:false, durationWithVideo:false, promptOptionalWithMedia:true, omitAspectWithVideo:true },
@@ -4461,7 +4479,11 @@ async function createApimartVideoTask(body, ownerId, req, cfg, existingRow = nul
     if (rule.omniTaskTypeByMode && !rule.supportsVideoExtension && body.video_reference_type === 'extend') throw new Error(rule.label + ' 不支持视频延长。');
     if (extendingVideo) {
       if (!videoUrls.length) throw new Error(rule.label + ' 视频延长需要提供参考视频。');
+      if (rule.extensionDisallowsAudio && audioUrls.length) throw new Error(rule.label + ' 视频延长不支持参考音频。');
       mode = 'multi_reference';
+    }
+    if (rule.disallowFrameAudioMix && audioUrls.length && ['first_frame','first_last_frame'].includes(mode)) {
+      throw new Error(rule.label + ' 不能混用帧控制和参考音频。');
     }
     if (rule.omniTaskTypeByMode && mode === 'video_edit' && !videoUrls.length) throw new Error(rule.label + ' 视频编辑需要提供参考视频。');
     if (draftSettings.draft && rule.model === 'apimart-zoe' && mode === 'video_edit') throw new Error('APIMart Zoe 视频编辑不能使用样片模式。');

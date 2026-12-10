@@ -793,6 +793,9 @@ function currentVideoEstimateDuration(){
   if(Number.isFinite(selected) && selected > 0) return selected;
   return sourceDurations.length ? Math.max(...sourceDurations) : null;
 }
+function isHappyWanVideoModel(model = $('#videoModel')?.value){
+  return /^happywan(?:-prime)?$/i.test(String(model || ''));
+}
 function videoPricePerTask(variant, duration){
   const credits = Number(variant?.credits);
   if(!Number.isFinite(credits) || credits <= 0) return null;
@@ -824,6 +827,19 @@ function getCurrentVideoModelUsageContext(){
       const billedSeconds = duration + Math.max(Math.floor(inputSeconds), Math.ceil(duration * 2 / 3));
       perTaskCredits = known && duration > 0 ? videoPricePerTask(variant, billedSeconds) : null;
     }
+  }
+  const h3Lite = modelId.toLowerCase() === 'minimax-h3-lite';
+  if(h3Lite || isHappyWanVideoModel(modelId)){
+    const sources = videoFilesData.map(item=>Number(item?.duration_seconds));
+    const knownInput = !($('#videoUrlInput')?.value || '').trim() && sources.length > 0 && sources.every(value=>value > 0);
+    if(hasReferenceVideo()){
+      if(!knownInput || currentVideoDurationSpec().mode === 'auto' || modelId === 'happywan-prime') perTaskCredits = null;
+      else {
+        const inputSeconds = videoMultiReferenceEnabled() ? sources.reduce((sum,value)=>sum + value,0) : sources[0];
+        perTaskCredits = videoPricePerTask(variant,duration + inputSeconds);
+      }
+    }
+    if(h3Lite && perTaskCredits !== null && !videoMultiFirstFrameEnabled()) perTaskCredits += Math.max(0,videoRefImages.length - 5) * 0.2;
   }
   const uses = perTaskCredits === null ? null : estimateUsesForPrice(perTaskCredits, 1);
   return {platform:currentVideoPlatform(), modelId, label, rule, resolution, duration, mode:currentVideoModeValue(), priceModelId:resolved.priceModelId, entry:resolved.entry, variant, perTaskCredits, uses};
@@ -1645,6 +1661,8 @@ function normalizeImagePlatformValue(platform='apimart'){
 const IMAGE_PLATFORM_CONFIG_PREFIX = CLIENT_CONFIG_KEY + '_image_platform_';
 const IMAGE_PLATFORM_ACTIVE_KEY = CLIENT_CONFIG_KEY + '_active_image_platform';
 const APIMART_MODEL_OPTIONS = [
+  ['gemini-nano-banana-3','Nano Banana 3 官方'],
+  ['gemini-nano-banana-3-ext','Nano Banana 3 Ext'],
   ['gemini-nano-banana-2.1','Nano Banana 2.1 官方'],
   ['gemini-nano-banana-2.1-ext','Nano Banana 2.1 Ext'],
   ['flux-3-image','FLUX 3 Image'],
@@ -1990,6 +2008,7 @@ function isNanoBananaLiteModel(model){
 }
 function isZImageTurboModel(model){ return imageModelKey(model) === 'z-image-turbo'; }
 function isNanoBanana21Model(model){ return ['gemini-nano-banana-2.1','gemini-nano-banana-2.1-ext'].includes(imageModelKey(model)); }
+function isNanoBanana3Model(model){ return /^gemini-nano-banana-3(?:-ext)?$/.test(imageModelKey(model)); }
 function isMaiImageModel(model){ return /^mai-image-2\.[67](?:-flash)?$/.test(imageModelKey(model)); }
 function isMiniMaxH3ImageModel(model){ return /^minimax-h3-image(?:-highspeed)?$/.test(imageModelKey(model)); }
 function isWan27ImageModel(model){ return ['wan2.7-image','wan2.7-image-pro'].includes(imageModelKey(model)); }
@@ -2079,7 +2098,7 @@ function applyFluxImageUiGuard(model){
   const clarity = $('#clarity');
   if(!size || !clarity) return;
   const id = imageModelKey(model);
-  const profile = isNanoBanana21Model(model) ? id : isMaiImageModel(model) ? (id.startsWith('mai-image-2.7') ? 'mai-image-27' : 'mai-image-26')
+  const profile = isNanoBanana21Model(model) || isNanoBanana3Model(model) ? id : isMaiImageModel(model) ? (id.startsWith('mai-image-2.7') ? 'mai-image-27' : 'mai-image-26')
     : isMiniMaxH3ImageModel(id) ? 'minimax-h3-image'
     : ['kling-v4-image','kling-v4-long-image'].includes(id) ? id
     : ['flux-3-image','flux-3-image-klein'].includes(imageModelKey(model)) ? 'flux-3-image'
@@ -2119,13 +2138,13 @@ function applyFluxImageUiGuard(model){
     clarity.innerHTML = resolutions.map(value=>'<option value="'+value+'">'+value+'</option>').join('');
     clarity.value = resolutions.includes(oldClarity) ? oldClarity : long ? '1K' : minimax ? '4K' : '2K';
     clarity.disabled = false;
-  }else if(isNanoBanana21Model(model) || isMaiImageModel(model) || profile === 'flux-3-image'){
+  }else if(isNanoBanana21Model(model) || isNanoBanana3Model(model) || isMaiImageModel(model) || profile === 'flux-3-image'){
     const sizes = profile === 'flux-3-image'
       ? ['auto','21:9','2:1','16:9','3:2','7:5','4:3','5:4','1:1','4:5','3:4','5:7','2:3','9:16','1:2','9:21']
       : isMaiImageModel(model) ? [...(profile === 'mai-image-26' ? ['auto'] : []),'custom','1:1','4:3','3:4','3:2','2:3','16:9','9:16','2:1','1:2','21:9','9:21','4:1','1:4']
       : ['auto','1:1','3:2','2:3','4:3','3:4','16:9','9:16','5:4','4:5','21:9','1:4','4:1','1:8','8:1'];
     const resolutions = profile === 'flux-3-image' ? ['768sq','1K','1.5K','2K','4K']
-      : isMaiImageModel(model) ? ['1K','2K'] : ['1K','2K','4K'];
+      : isMaiImageModel(model) ? ['1K','2K'] : isNanoBanana3Model(model) ? ['1K','2K','4K','8K'] : ['1K','2K','4K'];
     size.innerHTML = sizes.map(value=>`<option value="${value}">${value === 'auto' ? 'auto 自动' : value === 'custom' ? '自定义宽高' : value}</option>`).join('');
     size.value = sizes.includes(oldSize) ? oldSize : isMaiImageModel(model) && /^\d+x\d+$/i.test(oldSize) ? 'custom' : profile === 'mai-image-27' ? '1:1' : 'auto';
     clarity.innerHTML = resolutions.map(value=>`<option value="${value}">${value}</option>`).join('');
@@ -2179,7 +2198,7 @@ function isMultiNImageModel(model){
   const m = imageModelKey(model);
   if(m === 'kling-v4-image' || isMiniMaxH3ImageModel(m)) return true;
   if(isGptImage26ExtModel(m)) return false;
-  if(m === 'gemini-nano-banana-2.1') return true;
+  if(m === 'gemini-nano-banana-2.1' || m === 'gemini-nano-banana-3') return true;
   return isOfficialImageModel(m) || isGptImage25Model(m) || isGptImage25ExtModel(m) || isQwenImage2Model(m) || isQwenImage3Model(m) || isNanoBananaLiteModel(m) || isGrokAspectRatioImageModel(m) || isGrokImagine2ExtModel(m) || isWan27ImageModel(m) || ['doubao-seedance-4-0','doubao-seedream-4.0','doubao-seedream-4-0','seedream-4.0','seedream-4.5','seedream-5-0-lite','doubao-seedream-5-0-lite','doubao-seedream-5.0-lite','seedream-5.0-lite','grok-imagine-1.5-apimart','grok-imagine-1.5-ext','grok-imagine-1.0','grok-imagine-1.5-edit-apimart','grok-imagine-1.0-edit-apimart','grok-imagine-1.0-edit'].includes(m);
 }
 function applyGptImage25UiGuard(model){
@@ -2233,6 +2252,7 @@ function updateOfficialImageOptions(){
   const seedream55 = !grsai && isSeedream55Model(model);
   const seedreamFlash = !grsai && imageModelKey(model) === 'seedream-5-0-flash';
   const minimax = !grsai && isMiniMaxH3ImageModel(model);
+  const banana3 = !grsai && isNanoBanana3Model(model);
   const kling = !grsai && imageModelKey(model) === 'kling-v4-image';
   const klingLong = !grsai && imageModelKey(model) === 'kling-v4-long-image';
   const series = kling && $('#klingImageSeries')?.value === 'auto';
@@ -2243,7 +2263,7 @@ function updateOfficialImageOptions(){
   ]) if($('#'+id)) $('#'+id).style.display = visible ? '' : 'none';
   const optimizer = $('#minimaxImageOptimizer');
   if(optimizer) optimizer.disabled = !minimax || Boolean(mainImages.length || refImages.length) || getSizeValue() === 'auto';
-  const showOutput = !grsai && (official || gptImage25 || isSeedream5OutputFormatModel(model) || flux || minimax);
+  const showOutput = !grsai && (official || gptImage25 || isSeedream5OutputFormatModel(model) || flux || minimax || banana3);
   const showN = !grsai && isMultiNImageModel(model);
   const showQuality = !grsai && (official || gptImage25 || grokImage20);
   const quality = $('#imageQuality');
@@ -2262,11 +2282,12 @@ function updateOfficialImageOptions(){
   const backgroundWrap = $('#imageBackground')?.closest('div');
   if(backgroundWrap) backgroundWrap.style.display = flux || minimax || seedreamFlash || isGptImage26ExtModel(model) || imageModelKey(model) === 'gpt-image-2-official' ? 'none' : '';
   const transparentOption = $('#imageBackground option[value="transparent"]');
-  if(transparentOption) transparentOption.textContent = seedream55 ? 'transparent 透明' : 'transparent 透明（官方会降级）';
+  if(transparentOption) transparentOption.textContent = seedream55 || banana3 ? 'transparent 透明' : 'transparent 透明（官方会降级）';
   if($('#outputFormat')) [...$('#outputFormat').options].forEach(option=>{
     const supported = (!seedreamFlash || ['png','jpeg'].includes(option.value)) && (!seedream55 || (['png','jpeg'].includes(option.value) && ($('#imageBackground')?.value !== 'transparent' || option.value === 'png'))) && (!['gif','svg'].includes(option.value) || (isGptImage26Model(model) && !(option.value === 'svg' && isGptImage26ExtModel(model))));
-    option.hidden = !supported;
-    option.disabled = !supported;
+    const bananaFormat = !banana3 || (['png','jpeg'].includes(option.value) && ($('#imageBackground')?.value !== 'transparent' || option.value === 'png'));
+    option.hidden = !supported || !bananaFormat;
+    option.disabled = !supported || !bananaFormat;
   });
   if($('#outputFormat')?.selectedOptions[0]?.disabled) $('#outputFormat').value = 'png';
   const moderationWrap = $('#moderation')?.closest('div');
@@ -2289,12 +2310,13 @@ function updateOfficialImageOptions(){
   if(imageN){
     const min = series ? 2 : 1;
     const max = series ? 4 : kling ? 9 : minimax ? 10
+      : banana3 ? (imageModelKey(model).endsWith('-ext') || $('#clarity')?.value === '8K' ? 1 : 4)
       : isGptImage26ExtModel(model) || (fmt === 'svg' && isGptImage26Model(model)) ? 1 : isGptImage26Model(model) ? 4 : 15;
     for(const option of imageN.options) option.hidden = option.disabled = Number(option.value) < min || Number(option.value) > max;
     imageN.value = String(Math.max(min, Math.min(max, Number(imageN.value || 1))));
   }
   const compWrap = $('#outputCompression')?.closest('div');
-  if(compWrap) compWrap.style.display = grokImage20 || seedreamFlash || seedream55 || isGptImage26ExtModel(model) ? 'none' : '';
+  if(compWrap) compWrap.style.display = grokImage20 || seedreamFlash || seedream55 || banana3 || isGptImage26ExtModel(model) ? 'none' : '';
   if(compWrap) compWrap.style.opacity = (fmt === 'jpeg' || fmt === 'webp') ? '1' : '.45';
 }
 function applyModelToUI(model){
@@ -5341,7 +5363,7 @@ $('#servicePort')?.addEventListener('input', ()=>updateLanDisplay({lan_enabled: 
 $('#backgroundKeepalive')?.addEventListener('change', ()=>enableKeepAlive($('#backgroundKeepalive').checked));
 $('#themeMode')?.addEventListener('change', ()=>setThemeModeAndSave($('#themeMode').value));
 $('#themeModeQuick')?.addEventListener('change', ()=>setThemeModeAndSave($('#themeModeQuick').value));
-$('#clarity')?.addEventListener('change', ()=>{ if($('#claritySettings')) $('#claritySettings').value = $('#clarity').value; updateSizeHint(); renderModelUsageEstimate(); });
+$('#clarity')?.addEventListener('change', ()=>{ if($('#claritySettings')) $('#claritySettings').value = $('#clarity').value; if(isNanoBanana3Model(currentImageModelId())) updateOfficialImageOptions(); updateSizeHint(); renderModelUsageEstimate(); });
 $('#claritySettings')?.addEventListener('change', ()=>{ if($('#clarity')) $('#clarity').value = $('#claritySettings').value; updateSizeHint(); renderModelUsageEstimate(); });
 $('#imageQuality')?.addEventListener('change', renderModelUsageEstimate);
 $('#imageN')?.addEventListener('change', renderModelUsageEstimate);
@@ -8288,7 +8310,21 @@ function registerApimartVideoUiRules(items = []){
     };
   });
 }
+const HAPPY_WAN_VIDEO_UI = {
+  resolutions:['480P','720P','1080P'], defaultResolution:'1080P',
+  aspects:['adaptive','21:9','16:9','4:3','1:1','3:4','9:16'], defaultAspect:'adaptive',
+  supportsVideo:true, durationWithVideo:true, maxImageCount:50, maxVideoCount:10,
+  referenceVideoDurationRange:[2,45], referenceVideoTotalDurationMax:45,
+  supportsVideoExtension:true, forceAutoDurationForVideoEdit:true, forceAdaptiveForVideoEdit:true,
+  supportsAudioReference:true, audioReferenceParam:'audio_urls', maxAudioCount:10,
+  audioMinDuration:2, audioMaxDuration:45, audioTotalDuration:45, supportsGeneratedAudio:true,
+  promptOptionalWithMedia:true, promptMaxLength:20000,
+  allowedModes:['text_to_video','first_frame','first_last_frame','multi_reference','video_edit']
+};
 registerApimartVideoUiRules([
+  { ...HAPPY_WAN_VIDEO_UI, model:'happywan', label:'HappyWan', durationMin:2, durationMax:45 },
+  { ...HAPPY_WAN_VIDEO_UI, model:'happywan-prime', label:'HappyWan Prime', durationMin:2, durationMax:45 },
+  { model:'MiniMax-H3-Lite', label:'MiniMax H3 Lite', resolutions:['480P','768P'], defaultResolution:'768P', aspects:['21:9','16:9','4:3','1:1','3:4','9:16'], durationMin:4, durationMax:15, supportsVideo:true, referenceOnlyVideo:true, durationWithVideo:true, maxImageCount:9, maxVideoCount:3, referenceVideoDurationRange:[2,15], referenceVideoTotalDurationMax:15, disallowFrameReferenceMix:true, supportsAudioReference:true, maxAudioCount:3, audioReferenceParam:'audio_urls', audioRequiresReference:true, audioMinDuration:2, audioMaxDuration:15, audioTotalDuration:15, promptMaxLength:7000, allowedModes:['text_to_video','first_frame','first_last_frame','multi_reference'], aspectFollowsFrames:true },
   { model:'magi-2', label:'MAGI-2', resolutions:['1080p'], defaultResolution:'1080p', aspects:['16:9','9:16','1:1','4:3','3:4','21:9'], defaultAspect:'16:9', durationMin:4, durationMax:30, defaultDuration:5, supportsVideo:true, durationWithVideo:true, maxImageCount:10, maxVideoCount:5, referenceVideoDurationRange:[2,30], referenceVideoTotalDurationMax:30, referenceOnlyVideo:true, aspectFollowsFrames:true, supportsAudioReference:true, supportsGeneratedAudio:true, defaultGeneratedAudio:true, maxAudioCount:5, audioReferenceParam:'audio_urls', audioMinDuration:2, audioMaxDuration:30, audioTotalDuration:30, promptMaxLength:15000, allowedModes:['text_to_video','first_frame','first_last_frame','multi_reference'] },
   { model:'seedance-2-5-flash', label:'Seedance 2.5 Flash', resolutions:['480p','720p'], defaultResolution:'720p', aspects:['16:9','4:3','1:1','3:4','9:16','21:9','adaptive'], defaultAspect:'adaptive', durationMin:4, durationMax:30, defaultDuration:5, supportsAutoDuration:true, supportsVideo:true, durationWithVideo:true, maxImageCount:10, maxVideoCount:5, referenceVideoDurationRange:[2,30], referenceVideoDurationRangeByType:{edit:[4,30]}, referenceVideoTotalDurationMax:30, supportsVideoExtension:true, supportsAudioReference:true, supportsGeneratedAudio:true, defaultGeneratedAudio:true, maxAudioCount:5, audioReferenceParam:'audio_urls', audioMinDuration:2, audioMaxDuration:30, audioTotalDuration:30, forceAdaptiveForVideoEdit:true, forceAdaptiveForFrameModes:true, forceAutoDurationForVideoEdit:true, outputFormats:['mp4','mov'] },
   { model:'apimart-zoe', label:'APIMart Zoe', resolutions:['480p','720p','1080p','2k','4k'], defaultResolution:'720p', aspects:['21:9','16:9','4:3','1:1','3:4','9:16','adaptive'], defaultAspect:'adaptive', durationMin:4, durationMax:30, defaultDuration:5, supportsAutoDuration:true, supportsVideo:true, durationWithVideo:true, maxImageCount:30, maxVideoCount:10, referenceVideoDurationRange:[1.8,15.2], referenceVideoDurationRangeByType:{edit:[3.8,30.2]}, supportsAudioReference:true, supportsGeneratedAudio:true, defaultGeneratedAudio:true, audioRequiresReference:true, maxAudioCount:10, audioReferenceParam:'audio_urls', audioMinDuration:1.8, audioMaxDuration:15.2, audioTotalDuration:30.2, forceAdaptiveForVideoEdit:true, forceAutoDurationForVideoEdit:true, outputFormats:['mp4','mov'], allowedModes:['text_to_video','first_frame','first_last_frame','multi_reference','video_edit'], promptOptionalWithMedia:true, promptMaxLength:204800 },
@@ -8479,8 +8515,8 @@ const APIMART_VIDEO_MODEL_GROUPS_UI = [
   ['Seedance', ['doubao-seedance-1-0-pro-fast','doubao-seedance-1-0-pro-quality','doubao-seedance-1-5-pro','doubao-seedance-2.0','doubao-seedance-2.0-fast','doubao-seedance-2.0-mini','doubao-seedance-2.5','seedance-2-5-flash']],
   ['APIMart', ['apimart-zoe']],
   ['Sand AI', ['magi-2']],
-  ['MiniMax / SkyReels', ['MiniMax-Hailuo-02','MiniMax-Hailuo-2.3','MiniMax-Hailuo-2.3-Fast','MiniMax-H3','MiniMax-H3-Max','skyreels-v4-fast','skyreels-v4-std']],
-  ['HappyHorse / Wan', ['happyhorse-1.0','happyhorse-1.1','wan3.0-video','wan3.0-video-prime','wan2.5-preview','wan2.6','wan2.6-i2v','wan2.6-i2v-flash','wan2.7','wan2.7-r2v','wan2.7-videoedit']],
+  ['MiniMax / SkyReels', ['MiniMax-H3-Lite','MiniMax-Hailuo-02','MiniMax-Hailuo-2.3','MiniMax-Hailuo-2.3-Fast','MiniMax-H3','MiniMax-H3-Max','skyreels-v4-fast','skyreels-v4-std']],
+  ['HappyHorse / Wan', ['happywan','happywan-prime','happyhorse-1.0','happyhorse-1.1','wan3.0-video','wan3.0-video-prime','wan2.5-preview','wan2.6','wan2.6-i2v','wan2.6-i2v-flash','wan2.7','wan2.7-r2v','wan2.7-videoedit']],
   ['Kling', ['kling-v4','kling-v4-flash','kling-v2-6','kling-v2-6-motion-control','kling-v3','kling-v3-motion-control','kling-v3-omni','kling-video-o1','kling-3.0-turbo']],
   ['Vidu / Grok / Pixverse / Muse', ['viduq4-preview','viduq3','viduq3-mix','viduq3-pro','viduq3-turbo','grok-imagine-1.5-video-apimart','grok-imagine-video','grok-imagine-video-1.5','pixverse-v6','pixverse-v6-max','muse-video-ext']]
 ];
@@ -8719,6 +8755,11 @@ function normalizedVideoDurationValues(values=[]){
 function currentVideoDurationSpec(){
   if(currentVideoPlatform() === 'apimart'){
     const rule = currentApimartVideoRule();
+    const selectedMode = currentVideoModeValue();
+    if(isHappyWanVideoModel() && hasReferenceVideo() && currentVideoReferenceType() !== 'extend'
+      && (selectedMode === 'video_edit' || (selectedMode === 'auto' && !videoAudioFilesData.length))){
+      return {values:[],defaultValue:-1,mode:'auto',note:'视频编辑时长由模型决定'};
+    }
     if(seedance25UsesAutomaticDuration()){
       return { values:[], defaultValue:-1, mode:'auto', note:'Automatic duration is selected by Seedance 2.5.' };
     }
@@ -9096,6 +9137,12 @@ function updateVideoDurationVisibility(){
   const hideDuration = rule.supportsDuration === false || veoTaskExtension || (referenceVideoMode && (platform === 'flow2api' || !apimartVideoUsesRequestedDurationWithReference(rule)));
   $('#videoDurationWrap')?.classList.toggle('hidden', hideDuration);
   const referenceType = $('#videoReferenceTypeWrap');
+  if(referenceType){
+    referenceType.querySelector('label').textContent = isHappyWanVideoModel() ? '参考视频用途' : 'SkyReels 视频参考方式';
+    referenceType.querySelector('.field-help').textContent = isHappyWanVideoModel()
+      ? '扩展使用所选时长和自适应比例，不支持同时添加参考音频。'
+      : '动作参考跟随源视频时长；视频扩展使用当前时长，且不能同时使用参考图。';
+  }
   referenceType?.classList.toggle('hidden', platform !== 'apimart' || !(isSkyReelsVideoModel() || rule.supportsVideoExtension) || !hasReferenceVideo());
   if(referenceType){
     referenceType.querySelector('label').textContent = isSkyReelsVideoModel() ? 'SkyReels 视频参考方式' : '视频参考方式';

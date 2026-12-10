@@ -37,6 +37,17 @@ fs.writeFileSync(path.join(runtime,'config.json'),JSON.stringify({
       await page.waitForFunction(()=>typeof applyModelToUI==='function' && typeof currentApimartVideoRule==='function');
       await page.setViewportSize({width,height:1000});
       await page.evaluate(catalog=>{apimartPricingState={...catalog,modelAliases:catalog.model_aliases,status:'ready'};},prices);
+      for(const model of ['gemini-nano-banana-3','gemini-nano-banana-3-ext']){
+        await page.selectOption('#modelPreset',model);
+        await page.selectOption('#size','8:1');
+        await page.selectOption('#clarity','8K');
+        assert.equal(await page.inputValue('#imageN'),'1');
+        assert.equal(await page.locator('#imageN option[value="2"]').isDisabled(),true);
+        await page.selectOption('#outputFormat','jpeg');
+        await page.selectOption('#imageBackground','transparent');
+        assert.equal(await page.inputValue('#outputFormat'),'png');
+        await page.selectOption('#imageBackground','auto');
+      }
       for (const model of ['gpt-image-2.6-flare','gpt-image-2.6-sunburst','gpt-image-2.6-ext','gpt-image-2.6-ext-sunburst','hy-image-v3.5-preview','muse-image-ext','seedream-5-5']) {
         await page.selectOption('#modelPreset',model);
         const state = await page.evaluate(()=>({model:$('#model').value,clarity:$('#clarity').value,disabled:$('#clarity').disabled,
@@ -140,7 +151,7 @@ fs.writeFileSync(path.join(runtime,'config.json'),JSON.stringify({
         assert.equal(await page.evaluate(()=>getCurrentModelUsageContext().entry.metered),true);
       }
       await page.evaluate(()=>setPage('video'));
-      for (const [model,max] of [['kling-v4',30],['kling-v4-flash',20],['gemini-omni-1.2-flash',15],['gemini-omni-1.2-flash-ext',15],['muse-video-ext',10],['apimart-zoe',30],['seedance-2-5-flash',30],['magi-2',30]]) {
+      for (const [model,max] of [['happywan',45],['happywan-prime',45],['MiniMax-H3-Lite',15],['kling-v4',30],['kling-v4-flash',20],['gemini-omni-1.2-flash',15],['gemini-omni-1.2-flash-ext',15],['muse-video-ext',10],['apimart-zoe',30],['seedance-2-5-flash',30],['magi-2',30]]) {
         await page.selectOption('#videoModel',model);
         const state = await page.evaluate(()=>({max:currentApimartVideoRule().durations.at(-1),label:currentApimartVideoRule().label}));
         assert.equal(state.max,max,model);

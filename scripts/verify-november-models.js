@@ -11,6 +11,18 @@ const {createFallbackPricingCatalog, createLivePricingCatalog, APP_IMAGE_PRICE_M
 const draft = require('../src/services/seedanceDraft');
 const refs = Array.from({length:17}, (_,i)=>`https://example.com/${i}.png`);
 
+const banana3 = sanitize({size:'8:1',resolution:'8K',n:4,background:'transparent',output_format:'jpeg',image_urls:refs.slice(0,14)},'gemini-nano-banana-3');
+assert.equal(banana3.resolution,'8K');
+assert.equal(banana3.size,'8:1');
+assert.equal(banana3.n,1);
+assert.equal(banana3.output_format,'png');
+assert.equal(banana3.image_urls.length,14);
+assert.throws(()=>sanitize({image_urls:refs},'gemini-nano-banana-3'),/14/);
+const banana3Ext = sanitize({size:'1:4',resolution:'8K',n:4,quality:'high'},'gemini-nano-banana-3-ext');
+assert.equal(banana3Ext.aspect_ratio,'1:4');
+assert.equal(banana3Ext.resolution,'8K');
+for(const key of ['size','n','quality']) assert.ok(!(key in banana3Ext));
+
 for (const id of ['mai-image-2.7','mai-image-2.7-flash']) {
   const custom = sanitize({size:'2048x2048',resolution:'2K',background:'transparent',n:3},id);
   assert.deepEqual(custom,{model:id,prompt:undefined,n:1,size:'2048x2048'});
@@ -215,6 +227,30 @@ async function verify() {
     return submitted.at(-1);
   };
   const clip = 'https://example.com/clip.mp4';
+  for(const model of ['happywan','happywan-prime']){
+    const text = await submit(model,{duration:45,aspect_ratio:'9:16'});
+    assert.equal(text.duration,45);
+    assert.equal(text.aspect_ratio,'9:16');
+    assert.equal(text.audio,true);
+    const ref = await submit(model,{video_mode:'multi_reference',ref_image_urls:refs.slice(0,3)});
+    assert.equal(ref.generation_type,'reference');
+    assert.equal(ref.omni_reference_task_type,'reference');
+    const edit = await submit(model,{video_mode:'video_edit',video_urls:[clip],duration:10,aspect_ratio:'9:16'});
+    assert.equal(edit.duration,-1);
+    assert.equal(edit.aspect_ratio,'adaptive');
+    assert.equal(edit.omni_reference_task_type,'edit');
+    const extension = await submit(model,{video_reference_type:'extend',video_urls:[clip],duration:20});
+    assert.equal(extension.omni_reference_task_type,'extend');
+    assert.equal(extension.duration,20);
+  }
+  const lite = await submit('MiniMax-H3-Lite',{video_urls:[clip],resolution:'768P',duration:15});
+  assert.equal(lite.duration,15);
+  assert.equal(String(lite.resolution).toUpperCase(),'768P');
+  assert.deepEqual(lite.video_urls,[clip]);
+  assert.ok(!('omni_reference_task_type' in lite));
+  const liteFrames = await submit('MiniMax-H3-Lite',{ref_image_urls:refs.slice(0,2)});
+  assert.equal(liteFrames.first_frame_image,refs[0]);
+  assert.equal(liteFrames.last_frame_image,refs[1]);
   for (const model of ['seedance-2-5-flash','apimart-zoe']) {
     const text = await submit(model,{duration:30});
     assert.equal(text.duration,30);

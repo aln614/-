@@ -34,6 +34,7 @@ const APP_VIDEO_PRICE_MODEL_MAP = Object.freeze({
 });
 
 const FIXED_IMAGE_PRICES = Object.freeze({
+  'gemini-nano-banana-3-ext': [['1K',0.12],['2K',0.14],['4K',0.18],['8K',0.2]],
   'kling-v4-image': [['2K',0.571432],['4K',0.857144],['8K',1.428568]],
   'kling-v4-long-image': [
     ['1K-SHORT',2.142856],['1K-MEDIUM',4.285712],['1K-LONG',7.142856],['1K-WEBPAGE',5],
@@ -79,6 +80,9 @@ const FIXED_IMAGE_PRICES = Object.freeze({
 // APIMart public pricing snapshot. Live values are refreshed from the pricing
 // page; this table keeps estimates available while the network is offline.
 const FIXED_VIDEO_PRICES = Object.freeze({
+  'happywan': { unit:'秒', rows:[['480P',0.428568],['720P',0.857144],['1080P',1.714288]] },
+  'happywan-prime': { unit:'秒', rows:[['480P',0.642856],['720P',1.285712],['1080P',2.571432]] },
+  'MiniMax-H3-Lite': { unit:'秒', rows:[['480P',0.25],['768P',0.4]] },
   'magi-2': { unit:'秒', rows:[['1080P',0.8]] },
   'apimart-zoe': { unit:'秒', rows:[
     ['480P',0.864],['720P',1.836],['1080P',4.556],['2K',11.22],['4K',12.308],
@@ -142,6 +146,7 @@ const FIXED_VIDEO_PRICES = Object.freeze({
 });
 
 const TOKEN_METERED_IMAGE_MODELS = Object.freeze([
+  'gemini-nano-banana-3',
   'gemini-nano-banana-2.1',
   'mai-image-2.6',
   'mai-image-2.6-flash',
@@ -207,6 +212,7 @@ function fallbackModels() {
   TOKEN_METERED_IMAGE_MODELS.forEach(id => {
     models[id] = { id, aliases:[], metered:true, note:'按实际 Token 用量结算，无法给出固定次数', variants:[] };
   });
+  models['gemini-nano-banana-3'].unverifiedPricing = true;
   for (const id of ['mai-image-2.7','mai-image-2.7-flash','minimax-h3-image','minimax-h3-image-highspeed']) {
     models[id].unverifiedPricing = true;
   }

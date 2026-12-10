@@ -353,6 +353,7 @@ async function jsonRequestWithFallback(url, apiKey, payload = null, method = 'GE
   throw new Error('APIMart 请求失败或响应为空。' + errors.join(' | '));
 }
 const APIMART_IMAGE_MODELS = [
+  'gemini-nano-banana-3','gemini-nano-banana-3-ext',
   'gemini-nano-banana-2.1','gemini-nano-banana-2.1-ext',
   'kling-v4-image','kling-v4-long-image','mai-image-2.7','mai-image-2.7-flash',
   'minimax-h3-image','minimax-h3-image-highspeed',
@@ -399,6 +400,16 @@ const NANO_BANANA_21_RULE = {
 const NANO_BANANA_21_EXT_RULE = {
   ...NANO_BANANA_21_RULE, nMax: 1, maxTotalImageBytes: 50 * 1024 * 1024,
   booleanParams: ['official_fallback']
+};
+const NANO_BANANA_3_RULE = {
+  ...GEMINI_31_RULE, resolutions:['1K','2K','4K','8K'], nMax:4, noCustomSize:true,
+  strictReferenceLimit:true, maxImageBytes:20 * 1024 * 1024, maxTotalImageBytes:64 * 1024 * 1024,
+  allowBackground:true, forcePngWhenTransparent:true, allowOutputFormat:true,
+  outputFormats:['png','jpeg'], allowOutputCompression:false
+};
+const NANO_BANANA_3_EXT_RULE = {
+  ...NANO_BANANA_3_RULE, sizeParam:'aspect_ratio', nMax:1, maxImageBytes:10 * 1024 * 1024,
+  maxTotalImageBytes:undefined
 };
 const FLUX3_IMAGE_RULE = {
   endpoint: '/v1/images/generations', taskQuery: 'batch', maxImageUrls: 10,
@@ -655,6 +666,8 @@ const Z_IMAGE_TURBO_RULE = {
   textOnly: true, allowPromptExtend: true, promptExtendModes: ['direct'], defaultPromptExtendMode: 'direct'
 };
 const APIMART_MODEL_RULES = {
+  'gemini-nano-banana-3': NANO_BANANA_3_RULE,
+  'gemini-nano-banana-3-ext': NANO_BANANA_3_EXT_RULE,
   'kling-v4-image': KLING_V4_IMAGE_RULE,
   'kling-v4-long-image': KLING_V4_LONG_IMAGE_RULE,
   'mai-image-2.7': MAI_IMAGE_27_RULE,
@@ -841,6 +854,8 @@ function sanitizeApimartImagePayload(rawPayload = {}, model = '') {
   if (hasRefs && rule.imageResolutions && !rule.imageResolutions.includes(payload.resolution)) {
     payload.resolution = rule.defaultResolution || rule.imageResolutions[0];
   }
+  if (rule === NANO_BANANA_3_EXT_RULE) delete payload.n;
+  if (rule === NANO_BANANA_3_RULE && payload.resolution === '8K') payload.n = 1;
 
   if (hasRefs) {
     if (rule.strictReferenceLimit && rawPayload.image_urls.filter(Boolean).length > rule.maxImageUrls) {
@@ -1762,6 +1777,24 @@ async function generateFlow2ApiImage({ cfg, prompt, mainImagePath, refImages = [
 }
 
 const APIMART_RESPONSE_CHAT_MODELS = [
+  { id: 'MiniMax-M4', name: 'MiniMax · MiniMax-M4' },
+  { id: 'claude-haiku-4-5', name: 'Claude · claude-haiku-4-5' },
+  { id: 'gemini-3-flash-preview-nothinking', name: 'Gemini · gemini-3-flash-preview-nothinking' },
+  { id: 'gemini-3-pro-preview-thinking', name: 'Gemini · gemini-3-pro-preview-thinking' },
+  { id: 'gemini-3-flash-preview', name: 'Gemini · gemini-3-flash-preview' },
+  { id: 'gpt-5.1', name: 'GPT · gpt-5.1' },
+  { id: 'gpt-5.1-2025-11-13', name: 'GPT · gpt-5.1-2025-11-13' },
+  { id: 'gpt-5-2025-08-07', name: 'GPT · gpt-5-2025-08-07' },
+  { id: 'gpt-5-pro', name: 'GPT · gpt-5-pro' },
+  { id: 'gpt-5-pro-2025-10-06', name: 'GPT · gpt-5-pro-2025-10-06' },
+  { id: 'gpt-5-mini-2025-08-07', name: 'GPT · gpt-5-mini-2025-08-07' },
+  { id: 'gpt-5-nano-2025-08-07', name: 'GPT · gpt-5-nano-2025-08-07' },
+  { id: 'gpt-5-search-api', name: 'GPT · gpt-5-search-api' },
+  { id: 'gpt-5-search-api-2025-10-14', name: 'GPT · gpt-5-search-api-2025-10-14' },
+  { id: 'gpt-4.1-mini-2025-04-14', name: 'GPT · gpt-4.1-mini-2025-04-14' },
+  { id: 'gpt-4.1-2025-04-14', name: 'GPT · gpt-4.1-2025-04-14' },
+  { id: 'gpt-4o-2024-11-20', name: 'GPT · gpt-4o-2024-11-20' },
+  { id: 'o3-2025-04-16', name: 'GPT · o3-2025-04-16' },
   { id: 'gpt-6.2-sol', name: 'GPT · gpt-6.2-sol' },
   { id: 'gpt-6.2-astra', name: 'GPT · gpt-6.2-astra' },
   { id: 'gemini-4-neon', name: 'Gemini · gemini-4-neon' },
